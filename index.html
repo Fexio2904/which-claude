@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Which Claude? — Model Router</title>
+<style>
+  :root{
+    --ink:#0c1420;
+    --panel:#101b2b;
+    --line:#22344a;
+    --amber:#e0a458;
+    --amber-dim:#8a6a3d;
+    --text:#dce4ee;
+    --dim:#7c8ba0;
+    --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--ink); color:var(--text);
+    font-family:var(--sans);
+    padding:48px 20px;
+    min-height:100vh;
+  }
+  .wrap{max-width:720px; margin:0 auto;}
+  .eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--amber); margin-bottom:10px;
+  }
+  h1{
+    font-size:32px; font-weight:600; letter-spacing:-.01em; margin:0 0 8px;
+    color:#fff;
+  }
+  .sub{color:var(--dim); font-size:15px; line-height:1.5; margin:0 0 32px; max-width:520px;}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:24px; margin-bottom:20px;
+  }
+  textarea{
+    width:100%; min-height:110px; resize:vertical;
+    background:#0a121e; border:1px solid var(--line); border-radius:7px;
+    color:var(--text); font-family:var(--sans); font-size:15px;
+    padding:14px; line-height:1.5; outline:none;
+  }
+  textarea:focus{border-color:var(--amber-dim);}
+  textarea::placeholder{color:#4a5a70;}
+
+  .row{display:flex; justify-content:space-between; align-items:center; margin-top:14px;}
+  .count{font-family:var(--mono); font-size:12px; color:var(--dim);}
+  button{
+    background:var(--amber); color:#1a1408; border:none; border-radius:7px;
+    font-family:var(--sans); font-weight:600; font-size:14px;
+    padding:11px 22px; cursor:pointer; transition:transform .12s, background .12s;
+  }
+  button:hover{background:#e8b46e;}
+  button:active{transform:scale(.97);}
+
+  /* signal path */
+  .signal{
+    display:flex; align-items:center; gap:0; margin:26px 0 4px;
+    font-family:var(--mono); font-size:11px; color:var(--dim);
+  }
+  .node{
+    padding:6px 10px; border:1px solid var(--line); border-radius:5px;
+    background:#0a121e; white-space:nowrap;
+  }
+  .node.active{border-color:var(--amber); color:var(--amber);}
+  .wire{flex:1; height:1px; background:var(--line); position:relative; min-width:16px;}
+  .wire.active{background:var(--amber-dim);}
+  .wire.pulse::after{
+    content:''; position:absolute; top:-2px; left:0; width:6px; height:5px;
+    background:var(--amber); border-radius:50%;
+    animation:travel 1.1s ease-in-out infinite;
+  }
+  @keyframes travel{
+    0%{left:0; opacity:0;} 15%{opacity:1;} 100%{left:calc(100% - 6px); opacity:0;}
+  }
+
+  .result{display:none;}
+  .result.show{display:block; animation:fadeUp .35s ease;}
+  @keyframes fadeUp{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+  .rec-top{display:flex; gap:14px; align-items:baseline; flex-wrap:wrap; margin-bottom:6px;}
+  .rec-model{font-size:22px; font-weight:700; color:#fff;}
+  .rec-effort{
+    font-family:var(--mono); font-size:12px; letter-spacing:.05em;
+    color:var(--amber); border:1px solid var(--amber-dim); border-radius:4px;
+    padding:3px 8px; text-transform:uppercase;
+  }
+  .rec-why{color:var(--dim); font-size:14px; line-height:1.55; margin:10px 0 0;}
+  .rec-alt{
+    margin-top:16px; padding-top:16px; border-top:1px solid var(--line);
+    font-size:13px; color:var(--dim);
+  }
+  .rec-alt b{color:var(--text); font-weight:600;}
+
+  table{width:100%; border-collapse:collapse; margin-top:6px;}
+  th, td{
+    text-align:left; padding:9px 6px; font-size:13px;
+    border-bottom:1px solid var(--line); color:var(--dim);
+  }
+  th{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); font-weight:500;}
+  td.model{color:var(--text); font-weight:600;}
+  td.eff{font-family:var(--mono); font-size:12px; color:var(--amber-dim);}
+
+  .footnote{
+    font-size:12px; color:#4a5a70; line-height:1.6; margin-top:28px;
+    padding-top:18px; border-top:1px solid var(--line);
+  }
+  .tag{font-family:var(--mono); color:var(--amber-dim);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">// model router</div>
+  <h1>Which Claude?</h1>
+  <p class="sub">Paste a prompt, task, or question. This routes it to the Claude model and effort level suited to it, based on Anthropic's published guidance — not a live API call, so it works anywhere you embed it.</p>
+
+  <div class="panel">
+    <textarea id="input" placeholder="e.g. &quot;Refactor this Python function to handle concurrent requests&quot; or &quot;What's the capital of Peru?&quot;"></textarea>
+    <div class="row">
+      <span class="count" id="count">0 characters</span>
+      <button id="go">Route it →</button>
+    </div>
+
+    <div class="signal" id="signal">
+      <div class="node" id="n1">input</div>
+      <div class="wire" id="w1"></div>
+      <div class="node" id="n2">classify</div>
+      <div class="wire" id="w2"></div>
+      <div class="node" id="n3">route</div>
+    </div>
+
+    <div class="result" id="result">
+      <div class="rec-top">
+        <span class="rec-model" id="recModel">—</span>
+        <span class="rec-effort" id="recEffort">—</span>
+        <span class="rec-effort" id="recThinking" style="border-color:var(--dim); color:var(--dim);">—</span>
+        <span class="rec-effort" id="recConfidence" style="border-color:var(--dim); color:var(--dim); font-size:11px;">—</span>
+      </div>
+      <p class="rec-why" id="recWhy"></p>
+      <div class="rec-alt" id="recAlt"></div>
+    </div>
+  </div>
+
+  <p class="footnote" style="text-align:center; border-top:none; padding-top:8px;">
+    Heuristic guide, not an official Anthropic tool · built by <span class="tag">Fexio</span>
+    <br><span class="tag" id="dataNote" style="font-size:10px;"></span>
+  </p>
+</div>
+
+<script>
+const input = document.getElementById('input');
+const count = document.getElementById('count');
+const go = document.getElementById('go');
+const result = document.getElementById('result');
+const recModel = document.getElementById('recModel');
+const recEffort = document.getElementById('recEffort');
+const recThinking = document.getElementById('recThinking');
+const recConfidence = document.getElementById('recConfidence');
+const recWhy = document.getElementById('recWhy');
+const recAlt = document.getElementById('recAlt');
+const w1 = document.getElementById('w1'), w2 = document.getElementById('w2');
+const n1 = document.getElementById('n1'), n2 = document.getElementById('n2'), n3 = document.getElementById('n3');
+
+input.addEventListener('input', () => {
+  count.textContent = input.value.length + ' characters';
+});
+
+// Default recommendations (fallback if the external JSON can't be reached).
+// Edit model-data.json instead of this block when models change — that
+// file is fetched at load time and overrides these defaults live.
+let RECS = {
+  simple:   { model: 'Haiku 4.5', effort: 'Low',    thinking: 'Off' },
+  coding_hard: { model: 'Sonnet 5', effort: 'Extra', thinking: 'On' },
+  coding_light:{ model: 'Sonnet 5', effort: 'High',  thinking: 'On' },
+  strategy: { model: 'Opus 4.8',  effort: 'High',   thinking: 'On' },
+  strategy_complex: { model: 'Opus 4.8', effort: 'Extra', thinking: 'On' },
+  frontier: { model: 'Fable 5',   effort: 'Extra',  thinking: 'On' },
+  default:  { model: 'Sonnet 5',  effort: 'Medium', thinking: 'On' }
+};
+let dataUpdated = null;
+
+// Replace this URL with your own hosted JSON (e.g. a jsdelivr link to your
+// GitHub repo's model-data.json) once deployed. Falls back silently to the
+// defaults above if the fetch fails, so the tool never breaks for visitors.
+const DATA_URL = 'https://cdn.jsdelivr.net/gh/YOUR-GITHUB-USERNAME/YOUR-REPO@main/model-data.json';
+
+fetch(DATA_URL)
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(data => {
+    if (data && data.recs) {
+      RECS = data.recs;
+      dataUpdated = data.updated || null;
+      const note = document.getElementById('dataNote');
+      if (note && dataUpdated) note.textContent = 'Model data updated ' + dataUpdated;
+    }
+  })
+  .catch(() => { /* silent fallback to inline defaults */ });
+
+const LEX = {
+  coding: [
+    ['debug',1.5],['refactor',1.5],['bug',1],['stack trace',2],['regex',1.5],
+    ['api endpoint',2],['database schema',2],['sql query',2],['function',1],
+    ['deploy',1.2],['pipeline',1.2],['ci/cd',1.5],['repo',1],['git',1],
+    ['n8n',1.5],['workflow automation',2],['integrate',1],['write a script',2],
+    ['fix this code',2],['unit test',1.5],['compile error',2],['multi-file',2],
+    ['architecture',1.3],['backend',1],['frontend',1],['code review',2]
+  ],
+  simple: [
+    ['what is',1.2],['define',1.2],['translate',1.3],['classify',1.3],
+    ['spam or not',2],['yes or no',1.5],['capital of',2],['how many',1],
+    ['convert',1],['quick question',1.8],['one word',1.5],['summarize this email',2],
+    ['format this',1.3],['rename',1.2],['reword',1.2],['fix this typo',2],
+    ['list five',1.5],['give me a synonym',2]
+  ],
+  strategy: [
+    ['strategy',1.4],['analyze',1.2],['analysis',1.2],['business plan',2],
+    ['proposal',1.3],['financial model',2],['forecast',1.3],['marketing plan',2],
+    ['pros and cons',1.8],['decide between',1.8],['which is better',1.6],
+    ['review this contract',2.2],['legal risk',2],['negotiat',1.4],
+    ['positioning',1.2],['pitch deck',1.6],['investor',1.3],['due diligence',2]
+  ],
+  frontier: [
+    ['research',1.2],['novel approach',1.8],['cutting edge',1.6],['exhaustive',1.5],
+    ['prove that',1.6],['state of the art',1.8],['phd level',2],['multi-week',1.8],
+    ['long-running',1.5],['extensive investigation',2],['literature review',1.8],
+    ['academic research',2],['open problem',1.8],['comprehensive study',1.8]
+  ]
+};
+
+// Stakes words escalate model/effort regardless of task category —
+// a short question about a contract shouldn't get routed to Haiku.
+const STAKES = ['client','contract','legal','lawsuit','production','money','budget','medical','patient','compliance','regulatory','investor','irreversible','deadline tomorrow','high-stakes','can\'t afford to be wrong'];
+
+function scoreText(text, lexicon){
+  let score = 0;
+  for (const [phrase, weight] of lexicon){
+    // word-boundary-ish match to avoid partial-word false hits
+    const re = new RegExp('\\b' + phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+    if (re.test(text)) score += weight;
+  }
+  return score;
+}
+
+function classify(text){
+  const t = text.toLowerCase();
+  const scores = {};
+  for (const cat in LEX) scores[cat] = scoreText(t, LEX[cat]);
+
+  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+  const complex = wordCount > 60 || (text.match(/[.?!]/g) || []).length > 4;
+  const hasStakes = STAKES.some(w => t.includes(w));
+
+  // rank categories
+  const ranked = Object.entries(scores).sort((a,b) => b[1] - a[1]);
+  const [topCat, topScore] = ranked[0];
+  const secondScore = ranked[1] ? ranked[1][1] : 0;
+  const totalSignal = ranked.reduce((s, [,v]) => s + v, 0);
+
+  // confidence: how dominant is the top category vs everything else
+  let confidence;
+  if (topScore === 0) confidence = 'low';
+  else if (secondScore > 0 && (topScore - secondScore) < 1) confidence = 'mixed';
+  else if (topScore >= 2 && (topScore - secondScore) >= 1.5) confidence = 'high';
+  else confidence = 'medium';
+
+  let cat = topScore > 0 ? topCat : (wordCount < 12 ? 'simple' : 'default');
+
+  let model, effort, thinking, why, alt, hedge = '';
+
+  if (confidence === 'low'){
+    hedge = "No strong signal either way here — treat this as a starting guess, not a confident read. ";
+  } else if (confidence === 'mixed'){
+    hedge = `This reads as a mix of ${topCat} and ${ranked[1][0]} — leaning ${topCat}, but it's close. `;
+  }
+
+  if (cat === 'simple' && !complex && !hasStakes){
+    const r = RECS.simple;
+    model = r.model; effort = r.effort; thinking = r.thinking;
+    why = hedge + "Short, single-answer request — a fact lookup, classification, or quick conversion. No deliberate reasoning needed; this tier is fastest and cheapest here.";
+    alt = "If this is one step in a longer chain (not standalone), <b>" + RECS.coding_light.model + " · Low · Thinking on</b> is a fine substitute.";
+  } else if (cat === 'coding'){
+    if ((complex || wordCount > 40 || hasStakes)){
+      const r = RECS.coding_hard;
+      model = r.model; effort = r.effort; thinking = r.thinking;
+      why = hedge + "Coding/agentic task with real complexity — multi-step, likely touches several files or systems. Start here; escalate to the top-tier model at the same effort if it stalls or misses edge cases.";
+      alt = "For genuinely high-stakes or architecture-defining decisions, move up to <b>" + RECS.strategy_complex.model + " · " + RECS.strategy_complex.effort + "</b>.";
+    } else {
+      const r = RECS.coding_light;
+      model = r.model; effort = r.effort; thinking = r.thinking;
+      why = hedge + "Coding task, but scoped and self-contained. This handles it without paying flagship pricing.";
+      alt = "Bump to <b>" + RECS.coding_hard.effort + "</b> if it stops short or misses edge cases.";
+    }
+  } else if (cat === 'strategy' || (hasStakes && cat !== 'frontier')){
+    const r = (complex || hasStakes) ? RECS.strategy_complex : RECS.strategy;
+    model = r.model; effort = r.effort; thinking = r.thinking;
+    why = hedge + (hasStakes
+      ? "Stakes language here (client, legal, money, production) pushes this up regardless of how the rest of the prompt reads — this isn't where you want to cost-optimize."
+      : "Nuanced analysis, writing, or high-stakes judgment call — the band where the top-tier model's extra reasoning depth shows up in output quality, not just speed.");
+    alt = "<b>" + RECS.coding_light.model + " · High · Thinking on</b> is a reasonable cheaper substitute if this isn't client-facing or high-stakes.";
+  } else if (cat === 'frontier'){
+    const r = RECS.frontier;
+    model = r.model; effort = r.effort; thinking = r.thinking;
+    why = hedge + "Reads as genuinely open-ended, long-horizon, or research-grade — the band the frontier-tier model is built for. Confirm current availability before relying on it.";
+    alt = "If that model isn't available, <b>" + RECS.strategy_complex.model + " · " + RECS.strategy_complex.effort + " · Thinking on</b> is the next-best option.";
+  } else {
+    const r = RECS.default;
+    model = r.model; effort = r.effort; thinking = r.thinking;
+    why = hedge + "General-purpose task — writing, chat, moderate reasoning — without a strong signal toward the cheap end or the frontier end. This is the sensible middle default.";
+    alt = "Lean <b>" + RECS.strategy.model + "</b> if the output needs to be airtight; lean <b>" + RECS.simple.model + " · Thinking off</b> if you're running this at high volume.";
+  }
+
+  return {model, effort, thinking, why, alt, confidence};
+}
+
+go.addEventListener('click', () => {
+  const text = input.value.trim();
+  if (!text) { input.focus(); return; }
+
+  n1.classList.add('active');
+  w1.classList.add('active','pulse');
+  result.classList.remove('show');
+
+  setTimeout(() => {
+    n2.classList.add('active');
+    w1.classList.remove('pulse');
+    w2.classList.add('active','pulse');
+  }, 350);
+
+  setTimeout(() => {
+    n3.classList.add('active');
+    w2.classList.remove('pulse');
+
+    const r = classify(text);
+    recModel.textContent = r.model;
+    recEffort.textContent = r.effort + ' effort';
+    recThinking.textContent = 'Thinking ' + r.thinking;
+    const confLabel = {high:'High confidence', medium:'Medium confidence', mixed:'Mixed signal', low:'Low confidence'}[r.confidence];
+    const confColor = {high:'#6fae8f', medium:'var(--dim)', mixed:'#d9a441', low:'#c96a5a'}[r.confidence];
+    recConfidence.textContent = confLabel;
+    recConfidence.style.borderColor = confColor;
+    recConfidence.style.color = confColor;
+    recWhy.textContent = r.why;
+    recAlt.innerHTML = 'Alternative: ' + r.alt;
+    result.classList.add('show');
+  }, 750);
+});
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.metaKey) go.click();
+});
+</script>
+</body>
+</html>
