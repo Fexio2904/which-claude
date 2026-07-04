@@ -6,13 +6,13 @@
 <title>Which Claude? — Model Router</title>
 <style>
   :root{
-    --ink:#0c1420;
-    --panel:#101b2b;
-    --line:#22344a;
-    --amber:#e0a458;
-    --amber-dim:#8a6a3d;
-    --text:#dce4ee;
-    --dim:#7c8ba0;
+    --ink:#081722;
+    --panel:#122d42;
+    --line:#1f4359;
+    --amber:#3dd2cc;
+    --amber-dim:#2a8f8a;
+    --text:#dceef0;
+    --dim:#7fa0ac;
     --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
     --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
@@ -40,21 +40,21 @@
   }
   textarea{
     width:100%; min-height:110px; resize:vertical;
-    background:#0a121e; border:1px solid var(--line); border-radius:7px;
+    background:#071620; border:1px solid var(--line); border-radius:7px;
     color:var(--text); font-family:var(--sans); font-size:15px;
     padding:14px; line-height:1.5; outline:none;
   }
   textarea:focus{border-color:var(--amber-dim);}
-  textarea::placeholder{color:#4a5a70;}
+  textarea::placeholder{color:#4d7080;}
 
   .row{display:flex; justify-content:space-between; align-items:center; margin-top:14px;}
   .count{font-family:var(--mono); font-size:12px; color:var(--dim);}
   button{
-    background:var(--amber); color:#1a1408; border:none; border-radius:7px;
+    background:var(--amber); color:#0a2124; border:none; border-radius:7px;
     font-family:var(--sans); font-weight:600; font-size:14px;
     padding:11px 22px; cursor:pointer; transition:transform .12s, background .12s;
   }
-  button:hover{background:#e8b46e;}
+  button:hover{background:#5adcd6;}
   button:active{transform:scale(.97);}
 
   /* signal path */
@@ -118,6 +118,14 @@
   <h1>Which Claude?</h1>
   <p class="sub">Paste a prompt, task, or question. This routes it to the Claude model and effort level suited to it, based on Anthropic's published guidance — not a live API call, so it works anywhere you embed it.</p>
 
+  <div style="display:flex; gap:10px; margin-bottom:28px; flex-wrap:wrap;">
+    <button id="shareLinkedin" style="background:transparent; border:1px solid var(--line); color:var(--text); font-size:13px; padding:8px 16px;">Share on LinkedIn</button>
+    <button id="shareFacebook" style="background:transparent; border:1px solid var(--line); color:var(--text); font-size:13px; padding:8px 16px;">Share on Facebook</button>
+    <button id="shareX" style="background:transparent; border:1px solid var(--line); color:var(--text); font-size:13px; padding:8px 16px;">Share on X</button>
+    <button id="shareInstagram" style="background:transparent; border:1px solid var(--line); color:var(--text); font-size:13px; padding:8px 16px;">Share on Instagram</button>
+    <button id="copyLink" style="background:transparent; border:1px solid var(--line); color:var(--text); font-size:13px; padding:8px 16px;">Copy link</button>
+  </div>
+
   <div class="panel">
     <textarea id="input" placeholder="e.g. &quot;Refactor this Python function to handle concurrent requests&quot; or &quot;What's the capital of Peru?&quot;"></textarea>
     <div class="row">
@@ -146,7 +154,7 @@
   </div>
 
   <p class="footnote" style="text-align:center; border-top:none; padding-top:8px;">
-    Heuristic guide, not an official Anthropic tool · built by <span class="tag">Fexio</span>
+    Heuristic guide, not an official Anthropic tool · built by <a href="https://www.fexio.ca" target="_blank" rel="noopener" style="color:var(--amber); text-decoration:none; font-family:var(--mono);">Fexio</a>
     <br><span class="tag" id="dataNote" style="font-size:10px;"></span>
   </p>
 </div>
@@ -186,7 +194,7 @@ let dataUpdated = null;
 // Replace this URL with your own hosted JSON (e.g. a jsdelivr link to your
 // GitHub repo's model-data.json) once deployed. Falls back silently to the
 // defaults above if the fetch fails, so the tool never breaks for visitors.
-const DATA_URL = 'https://cdn.jsdelivr.net/gh/Fexio2904/which-claude@main/model-data.json';
+const DATA_URL = 'https://cdn.jsdelivr.net/gh/YOUR-GITHUB-USERNAME/YOUR-REPO@main/model-data.json';
 
 fetch(DATA_URL)
   .then(r => r.ok ? r.json() : Promise.reject())
@@ -260,11 +268,16 @@ function classify(text){
   const secondScore = ranked[1] ? ranked[1][1] : 0;
   const totalSignal = ranked.reduce((s, [,v]) => s + v, 0);
 
-  // confidence: how dominant is the top category vs everything else
+  // confidence: how dominant is the top category vs everything else,
+  // AND whether there's enough absolute signal to trust that dominance.
+  // A single 2-weight phrase match with nothing else scoring can produce
+  // a huge *gap* (2 vs 0) while still being a thin, low-signal match —
+  // so gap alone isn't enough; require a minimum absolute score too.
   let confidence;
   if (topScore === 0) confidence = 'low';
+  else if (topScore < 2.5) confidence = 'low';
   else if (secondScore > 0 && (topScore - secondScore) < 1) confidence = 'mixed';
-  else if (topScore >= 2 && (topScore - secondScore) >= 1.5) confidence = 'high';
+  else if (topScore >= 4 && (topScore - secondScore) >= 1.5) confidence = 'high';
   else confidence = 'medium';
 
   let cat = topScore > 0 ? topCat : (wordCount < 12 ? 'simple' : 'default');
@@ -351,6 +364,43 @@ go.addEventListener('click', () => {
 
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.metaKey) go.click();
+});
+
+document.getElementById('shareLinkedin').addEventListener('click', () => {
+  const url = encodeURIComponent(window.location.href);
+  window.open('https://www.linkedin.com/sharing/share-offsite/?url=' + url, '_blank', 'noopener');
+});
+
+document.getElementById('shareFacebook').addEventListener('click', () => {
+  const url = encodeURIComponent(window.location.href);
+  window.open('https://www.facebook.com/sharer/sharer.php?u=' + url, '_blank', 'noopener');
+});
+
+document.getElementById('shareX').addEventListener('click', () => {
+  const url = encodeURIComponent(window.location.href);
+  const text = encodeURIComponent('Paste any prompt in and it tells you which Claude model + effort level to use for it —');
+  window.open('https://twitter.com/intent/tweet?url=' + url + '&text=' + text, '_blank', 'noopener');
+});
+
+document.getElementById('shareInstagram').addEventListener('click', (e) => {
+  // Instagram has no web share-intent for arbitrary links — it's mobile-app-only
+  // and doesn't accept incoming shared URLs from a browser click. The only
+  // honest option is to copy the link and tell people where to paste it.
+  navigator.clipboard.writeText(window.location.href).then(() => {
+    const btn = e.target;
+    const original = btn.textContent;
+    btn.textContent = 'Copied — paste in bio/Story';
+    setTimeout(() => { btn.textContent = original; }, 2500);
+  });
+});
+
+document.getElementById('copyLink').addEventListener('click', (e) => {
+  navigator.clipboard.writeText(window.location.href).then(() => {
+    const btn = e.target;
+    const original = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = original; }, 1500);
+  });
 });
 </script>
 </body>
