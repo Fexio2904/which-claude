@@ -1,12 +1,12 @@
 {
-  "updated": "2026-07-04",
+  "updated": "2026-08-30",
   "note": "Edit this file to update model names/effort/thinking recommendations. No HTML changes needed.",
   "recs": {
     "simple":   { "model": "Haiku 4.5", "effort": "Low",    "thinking": "Off" },
     "coding_hard": { "model": "Sonnet 5", "effort": "Extra", "thinking": "On" },
     "coding_light":{ "model": "Sonnet 5", "effort": "High",  "thinking": "On" },
-    "strategy": { "model": "Opus 4.8",  "effort": "High",   "thinking": "On" },
-    "strategy_complex": { "model": "Opus 4.8", "effort": "Extra", "thinking": "On" },
+    "strategy": { "model": "Opus 5",    "effort": "High",   "thinking": "On" },
+    "strategy_complex": { "model": "Opus 5", "effort": "Extra", "thinking": "On" },
     "frontier": { "model": "Fable 5",   "effort": "Extra",  "thinking": "On" },
     "default":  { "model": "Sonnet 5",  "effort": "Medium", "thinking": "On" }
   }
