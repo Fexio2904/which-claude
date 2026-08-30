@@ -197,7 +197,7 @@ let dataUpdated = null;
 // Replace this URL with your own hosted JSON (e.g. a jsdelivr link to your
 // GitHub repo's model-data.json) once deployed. Falls back silently to the
 // defaults above if the fetch fails, so the tool never breaks for visitors.
-const DATA_URL = 'https://cdn.jsdelivr.net/gh/YOUR-GITHUB-USERNAME/YOUR-REPO@main/model-data.json';
+const DATA_URL = 'https://cdn.jsdelivr.net/gh/Fexio2904/which-claude@main/model-data.json?v=' + new Date().toISOString().slice(0,10);
 
 fetch(DATA_URL)
   .then(r => r.ok ? r.json() : Promise.reject())
